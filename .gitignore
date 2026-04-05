@@ -1,0 +1,28 @@
+# 🛑 Learning Content Creation Studio GitIgnore
+
+# Dependencies
+node_modules/
+.npm
+jspm_packages/
+
+# Build artifacts
+dist/
+build/
+*.zip
+
+# Local Logs & Diagnostics
+*.log
+*.txt
+build_error.txt
+ts_errors.txt
+tsc_errors.txt
+full_errors.txt
+
+# OS Junk
+.DS_Store
+Thumbs.db
+*.local
+
+# Sync & Temp
+.tmp/
+temp/

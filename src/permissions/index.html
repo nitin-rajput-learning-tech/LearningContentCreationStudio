@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Voice Permissions - Learning Content Creation Studio</title>
+    <style>
+        body { font-family: 'Outfit', sans-serif; background: #111; color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; text-align: center; }
+        .card { background: #222; padding: 40px; border-radius: 16px; border: 1px solid #333; max-width: 400px; }
+        .btn { background: #0066A7; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 16px; transition: 0.2s; }
+        .btn:hover { background: #0088cc; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>🎙️ Enable Voice In</h1>
+        <p>To use **Speech-to-Text** for your learning step descriptions, we need your permission to access the microphone.</p>
+        <button id="enable-btn" class="btn">Enable Microphone</button>
+        <p id="status" style="margin-top: 20px; color: #888;"></p>
+    </div>
+    <script type="module" src="./main.ts"></script>
+</body>
+</html>

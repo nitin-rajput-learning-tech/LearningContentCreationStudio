@@ -1,0 +1,37 @@
+name: Auto Release Extension
+
+on:
+  push:
+    tags:
+      - 'v*' # Trigger on version tags e.g. v1.0.0
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Extension
+        run: npm run build
+
+      - name: Zip Extension Directory
+        run: |
+          cd dist
+          zip -r ../ProcessCaptureStudio.zip *
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: ProcessCaptureStudio.zip
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
