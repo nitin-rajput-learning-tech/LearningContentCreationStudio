@@ -309,7 +309,7 @@ export function generateHtmlExport(workflow: Workflow, brand: BrandConfig, optio
   ` : '<script>window.addEventListener("load", function() { if (typeof window.completeScorm === "function") window.completeScorm(100); });</script>'}
 
   <div class="footer">
-    ${brand.footerText || 'Generated with ProcessCaptureStudio'}
+    ${brand.footerText || 'Generated with Learning Content Creation Studio'}
   </div>
 </body>
 </html>`;

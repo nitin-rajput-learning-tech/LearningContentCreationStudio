@@ -1,12 +1,12 @@
-# Contributing to ProcessCaptureStudio
+# Contributing to Learning Content Creation Studio
 
-First off, thank you for considering contributing to ProcessCaptureStudio! It's people like you that make ProcessCaptureStudio such a great tool for documentation generation.
+First off, thank you for considering contributing to Learning Content Creation Studio! It's people like you that make Learning Content Creation Studio such a great tool for documentation generation.
 
 ## Development Workflow
 
 1. **Fork the repository** on GitHub.
 2. **Clone your fork** locally:
-   `git clone https://github.com/your-username/ProcessCaptureStudio.git`
+   `git clone https://github.com/nitin-rajput-learning-tech/LearningContentCreationStudio.git`
 3. **Install dependencies**:
    `npm install`
 4. **Create a new branch** for your feature or bugfix:

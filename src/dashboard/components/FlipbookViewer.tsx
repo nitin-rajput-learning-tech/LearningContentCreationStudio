@@ -128,7 +128,7 @@ export function FlipbookViewer({ workflow, onClose }: Props) {
             <div className="page-content">
               <h2>Thank You</h2>
               <p>This process is now complete.</p>
-              <div className="footer-mark">{workflow.brand?.footerText || 'Generated with ProcessCaptureStudio'}</div>
+              <div className="footer-mark">{workflow.brand?.footerText || 'Generated with Learning Content Creation Studio'}</div>
             </div>
           </div>
         </div>

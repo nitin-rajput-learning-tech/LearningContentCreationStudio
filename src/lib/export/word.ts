@@ -78,7 +78,7 @@ export async function generateWordExport(workflow: Workflow, brand: BrandConfig)
       properties: {},
       children: children
     }],
-    creator: "ProcessCaptureStudio",
+    creator: "Learning Content Creation Studio",
     title: workflow.title,
     description: "Exported Process",
   });

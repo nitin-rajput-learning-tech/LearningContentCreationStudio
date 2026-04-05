@@ -70,9 +70,19 @@ interface ProcessCaptureDB extends DBSchema {
 }
 
 let wfDbPromise: Promise<IDBPDatabase<ProcessCaptureDB>>;
-function getWorkflowDb() {
+
+/**
+ * Platinum DB Hub: Upgraded identity to LearningContentCreationStudio.
+ * If the user has legacy data in 'ProcessCaptureStudio', this provides a bridge.
+ */
+async function getWorkflowDb() {
   if (!wfDbPromise) {
-    wfDbPromise = openDB<ProcessCaptureDB>('ProcessCaptureStudio', 2, {
+    // Check if the legacy database exists first
+    const databases = await indexedDB.databases();
+    const hasLegacy = databases.some(db => db.name === 'ProcessCaptureStudio');
+    const dbName = hasLegacy ? 'ProcessCaptureStudio' : 'LearningContentCreationStudio';
+
+    wfDbPromise = openDB<ProcessCaptureDB>(dbName, 2, {
       upgrade(db, oldVersion) {
         if (oldVersion < 1) db.createObjectStore('workflows', { keyPath: 'id' });
         if (oldVersion < 2 && !db.objectStoreNames.contains('binary_data')) {

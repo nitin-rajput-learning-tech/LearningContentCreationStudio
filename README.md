@@ -1,77 +1,55 @@
 <div align="center">
-  <img src="public/icon.png" width="128" height="128" alt="ProcessCaptureStudio Logo">
-  <h1>ProcessCaptureStudio</h1>
-  <p><strong>Free, open source, fully client-side process documentation tool</strong></p>
+  <img src="public/icon.png" width="120" height="120" alt="Learning Content Creation Studio Logo">
+  <h1>Learning Content Creation Studio</h1>
+  <p><strong>Platinum Edition: The Enterprise-Grade, Privacy-First Content Engine</strong></p>
+  <p><em>100x Value Architected for Documentation, Training, & Guided Adoption</em></p>
 </div>
 
-ProcessCaptureStudio is a free, open-source, client-side, privacy-first Chrome Extension that empowers you to effortlessly document web-based workflows. It automatically generates step-by-step guides, complete with screenshots and annotations, and exports them into standard formats such as PDF, Word (.docx), HTML, Markdown, and even interactive SCORM 1.2 packages across LMS platforms.
+---
 
-## ✨ Features
+**Learning Content Creation Studio** is a professional, open-source, client-side Chrome Extension that transforms raw browser workflows into high-fidelity learning assets. It automatically captures interactions, generates descriptions with Local-First AI, and exports them into enterprise-ready formats: PDF, Microsoft Word, SCORM 1.2, and Interactive Web Portals.
 
-- **Automated Workflow Capture:** Records clicks, typing, and navigation automatically.
-- **Privacy First & Offline Ready:** Everything runs entirely client-side. No telemetry, no cloud servers analyzing your internal enterprise data.
-- **Enterprise Grade Exports:**
-  - Standard Document Exports: PDF & Microsoft Word (.docx).
-  - Web & Documentation: Standalone HTML files and zipped Markdown + Images.
-  - Learning Management Systems: SCORM 1.2 compatible zip packages.
-- **Interactive Quizzes:** Turn ordinary steps into interactive knowledge checks via an embedded LMS bridge.
-- **Redaction & Annotation Studio:** Built-in drawing tools to burn redacting black boxes or highlighting markers securely into your screenshots.
-- **✨ 100x Value Features:**
-  - **✨ 100x AI Engine**: Automated professional descriptions via Gemini and real-time PII redaction.
-  - **▶️ In-App Tutorial Player**: Live, interactive guides that overlay directly on target tabs.
-  - **🏢 Enterprise Dashboard**: A full-tab management hub for all your captured processes with high-end grid views.
-  - **📖 Realistic Flipbook (FlipBatch)**: Convert any capture OR external PDF into a 3D digital book with page physics and audio ambience.
-  - **🌿 Smart Branching**: Support for non-linear "Decision Steps" (If/Else logic) in all exports and the tutorial player.
-  - **🤖 RPA Developer Export**: One-click Playwright automation script generation.
-  - **🎓 SCORM 1.2 & PDF**: Full compatibility with LMS platforms and professional branded PDF exports.
-- **Advanced Branding & Export:**
-  - Upload custom logos.
-  - Support for **A4, A5, Legal, Letter**, and **Custom PDF Dimensions**.
-  - Toggle between **Portrait and Landscape** orientations for all deliverables.
-- **Power User Features:**
-  - **Keyboard Shortcuts:** Start/Stop recording with `Ctrl+Shift+R`.
-  - **Delayed Recording:** Set a countdown timer before capture begins.
-  - **Manual Capture:** Add screenshots manually or retake them for existing steps.
+## 💎 Platinum Features (v100x)
+
+- **⚡ Worker-First Architecture**: Zero UI lag. All CPU-heavy processing (OCR, PDF generation, PPTX, Image Manipulation) is offloaded to a dedicated background `OperationWorker`.
+- **🧠 Local-First Intelligence**: Privacy by default. Uses **Chrome Gemini Nano** for automated step descriptions and sensitive data redaction without ever sending data to the cloud.
+- **✨ Premium UI/UX**: A high-end **Glassmorphism** interface with **Dark Pro** and **Gallery Light** theme engines, geometric **Outfit** typography, and smooth **Spring Physics** interaction states.
+- **📦 Multi-Format Sync Hub**:
+  - **Enterprise Docs**: Pro-branded PDF & Microsoft Word (.docx).
+  - **LMS Ready**: Native SCORM 1.2 generation with interactive knowledge checks.
+  - **Automation Ready**: One-click export to **Playwright** RPA scripts.
+  - **Visual Storytelling**: 3D Realistic Flipbook viewer (FlipBatch) with page-turn physics.
+- **🛡️ Security & Privacy**: Everything runs in your browser. No telemetry, no data collection, no mandatory cloud accounts.
+- **▶️ Real-Time Guided Tours**: A dedicated DAP (Digital Adoption Platform) runtime to play guides directly over your target web applications.
 
 ## 🚀 Getting Started
 
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) (v18+)
-- Local Chromium-based browser (Chrome, Edge, Brave)
-
 ### Installation
 
-1. **Clone the repository:**
+1. **Clone & Setup:**
    ```bash
-   git clone https://github.com/yourusername/ProcessCaptureStudio.git
-   cd ProcessCaptureStudio
-   ```
-2. **Install dependencies:**
-   ```bash
+   git clone https://github.com/nitin-rajput-learning-tech/LearningContentCreationStudio.git
+   cd LearningContentCreationStudio
    npm install
    ```
-3. **Build the extension:**
+2. **Build for Chrome:**
    ```bash
    npm run build
    ```
-4. **Load into Chrome:**
+3. **Load Unpacked Extension:**
    - Go to `chrome://extensions/`
-   - Enable "Developer mode" in the top right corner.
-   - Click "Load unpacked" and select the `dist/` directory inside this project folder.
+   - Enable **Developer mode**.
+   - Click **Load unpacked** and select the `/dist` directory.
 
-## 📖 Usage
+## 📖 How It Works
 
-1. Open a new browser tab.
-2. Click the ProcessCaptureStudio extension icon.
-3. Click **Start Recording**.
-4. Go through your workflow normally.
-5. Click **Stop Recording** from the floating overlay.
-6. A SidePanel will open allowing you to edit the steps, add SCORM Quiz Questions, mask sensitive screen information, configure your Brand settings, and Export the result.
+1. **Capture**: Trigger `Ctrl+Shift+R` to record any web process. The Studio captures precisely what you do.
+2. **Refine**: Use the **Vision Scan** to auto-describe steps or manually annotate screenshots with the built-in Editor.
+3. **Export**: Sync to Google Workspace, Microsoft 365, or download locally in your choice of 5+ formats.
 
 ## 🤝 Contributing
 
-Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**. Please refer to the [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+We welcome contributions to help make this the most powerful documentation tool on the web. See [CONTRIBUTING.md](CONTRIBUTING.md) for our standards.
 
 ## 📜 License
 
