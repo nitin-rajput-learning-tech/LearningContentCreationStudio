@@ -22,7 +22,8 @@ function Dashboard() {
   useEffect(() => {
     loadWorkflows();
     const saved = localStorage.getItem('dashboard-theme');
-    if (saved === 'dark') toggleTheme(true);
+    if (saved === 'light') toggleTheme(false); // Default is dark now
+    else toggleTheme(true);
     
     chrome.storage.local.get(['geminiApiKey'], (res) => {
       setApiKey(String(res.geminiApiKey || ''));
@@ -38,13 +39,13 @@ function Dashboard() {
 
   const loadWorkflows = async () => {
     const list = await WorkflowStorage.getAllWorkflows();
+    list.sort((a, b) => b.updatedAt - a.updatedAt);
     setWorkflows(list);
   };
 
   const handleImportPdf = async (e: any) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     setIsProcessing(true);
     try {
       const wf = await importPdfAsWorkflow(file);
@@ -52,8 +53,7 @@ function Dashboard() {
       await loadWorkflows();
       if (currentTab === 'flipbatch') openFlipbook(wf.id);
     } catch (err) {
-      console.error(err);
-      alert('Failed to import PDF');
+      alert('Import failed');
     } finally {
       setIsProcessing(false);
     }
@@ -62,54 +62,39 @@ function Dashboard() {
   const handleMerge = async () => {
     if (selectedIds.length < 2) return;
     const toMerge = workflows.filter(w => selectedIds.includes(w.id));
-    const title = prompt('Enter title for Master Guide:', 'Consolidated SOP');
+    const title = prompt('Consolidated Title:', 'Master Guide');
     if (!title) return;
-
     setIsProcessing(true);
     try {
       const merged = mergeWorkflows(toMerge, title);
       await WorkflowStorage.saveWorkflow(merged);
       await loadWorkflows();
       setSelectedIds([]);
-      alert(`Master Guide "${title}" created successfully!`);
-    } catch (e) {
-      console.error(e);
     } finally {
       setIsProcessing(false);
     }
   };
 
   const handleTranslate = async (wf: Workflow) => {
-    const lang = prompt('Translate to (e.g. Hindi, Marathi, Kannada, Spanish):', 'Hindi');
-    if (!lang || !apiKey) {
-        if(!apiKey) alert('Please set Gemini API Key in Settings first.');
-        return;
-    }
-
+    const lang = prompt('Target Language Code (hi, fr, ja):', 'hi');
+    if (!lang || !apiKey) return;
     setIsProcessing(true);
     try {
       const translated = await TranslatorHub.translateWorkflow(wf, lang);
-      translated.title = `[${lang}] ${translated.title}`;
       await WorkflowStorage.saveWorkflow(translated);
       await loadWorkflows();
-      alert(`Workflow translated to ${lang}!`);
-    } catch (e) {
-      console.error(e);
-      alert('Translation failed. Check API key/connection.');
     } finally {
       setIsProcessing(false);
     }
   };
 
   const toggleSelection = (id: string) => {
-    setSelectedIds(prev => 
-      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
-    );
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
   };
 
   const handleDelete = async (id: string, e: any) => {
     e.stopPropagation();
-    if (confirm('Are you sure you want to delete this specific guide?')) {
+    if (confirm('Delete this asset permanently?')) {
       await WorkflowStorage.deleteWorkflow(id);
       await loadWorkflows();
     }
@@ -122,254 +107,183 @@ function Dashboard() {
 
   if (viewMode === 'flipbook' && selectedWorkflowId) {
     const wf = workflows.find(w => w.id === selectedWorkflowId);
-    return wf ? (
-      <FlipbookViewer 
-        workflow={wf} 
-        onClose={() => setViewMode('grid')} 
-      />
-    ) : null;
+    return wf ? <FlipbookViewer workflow={wf} onClose={() => setViewMode('grid')} /> : null;
   }
 
   return (
-    <div className="dashboard-container">
+    <div className="dashboard-container glass">
       {isProcessing && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.85)', zIndex: 3000, 
-          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'white'
-        }}>
-          <div className="spinner" style={{ width: '50px', height: '50px', border: '5px solid #fff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }}></div>
-          <h2 style={{ marginTop: '24px' }}>Processing Enterprise Assets...</h2>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.8)', zIndex: 3000, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'white', backdropFilter: 'blur(8px)' }}>
+          <div className="recording-dot" style={{ width: '40px', height: '40px' }} />
+          <h2 className="mono" style={{ marginTop: '24px', fontSize: '14px', letterSpacing: '0.2em' }}>PROCESSING_ASSET...</h2>
         </div>
       )}
       
       <aside className="sidebar">
         <div className="logo-area">
-          <img src="../../public/icon.png" width="32" />
-          <span style={{ fontSize: '18px', fontWeight: 'bold', letterSpacing: '-0.5px' }}>Process Studio</span>
+          <img src="/icon.png" width="28" style={{ border: '1px solid var(--border)', borderRadius: '4px' }} />
+          <span>STUDIO</span>
         </div>
-        <div className="sidebar-label">ENTERPRISE SUITE</div>
+        
         <nav>
-          <a onClick={() => setCurrentTab('workflows')} className={currentTab === 'workflows' ? 'active' : ''}>
-             <span className="icon">📂</span> [Tool 2] SOP Studio
-          </a>
-          <a onClick={() => setCurrentTab('flipbatch')} className={currentTab === 'flipbatch' ? 'active' : ''}>
-             <span className="icon">📖</span> [Tool 5] FlipBatch PRO
-          </a>
-          <a onClick={() => setCurrentTab('pdfhub')} className={currentTab === 'pdfhub' ? 'active' : ''}>
-             <span className="icon">🛠️</span> [Tool 5] PDF Super-Hub
-          </a>
-          <a onClick={() => setCurrentTab('brand')} className={currentTab === 'brand' ? 'active' : ''}>
-             <span className="icon">🎨</span> [Tool 4] Brand Central
-          </a>
-          <a onClick={() => setCurrentTab('analytics')} className={currentTab === 'analytics' ? 'active' : ''}>
-             <span className="icon">📈</span> Analytics Dashboard
-          </a>
-          <div className="sidebar-divider">AUTOMATION</div>
-          <a href="#" className="disabled-tool" title="Launch via Workflow Editor">
-             <span className="icon">🛡️</span> [Tool 1] Capture Pro
-          </a>
-          <a href="#" className="disabled-tool" title="Builder in SOP Studio">
-             <span className="icon">🌿</span> [Tool 3] Logic Engine
-          </a>
-          <a href="#" className="disabled-tool" title="Export in SOP Studio">
-             <span className="icon">🤖</span> [Tool 6] RPA Forge
-          </a>
-          <a href="#" className="disabled-tool" title="Interactive In-App Play">
-             <span className="icon">▶️</span> [Tool 7] Guidance Player
-          </a>
-          <a href="#" onClick={(e) => { e.preventDefault(); if (selectedIds.length > 1) handleMerge(); }} className={selectedIds.length > 1 ? 'ready' : 'disabled-tool'} title={selectedIds.length > 1 ? 'Merge Now' : 'Select 2+ Workflows to Merge'}>
-             <span className="icon">🧩</span> [Tool 8] Merge Hub {selectedIds.length > 1 ? `(${selectedIds.length})` : ''}
-          </a>
-          <a href="#" className="disabled-tool" title="Manager in SOP Studio">
-             <span className="icon">🌍</span> [Tool 9] Localization
-          </a>
-          <a href="#" className="disabled-tool" title="Recording in SOP Studio">
-             <span className="icon">🎙️</span> [Tool 10] Audio Narrator
+          <a onClick={() => setCurrentTab('workflows')} className={currentTab === 'workflows' ? 'active' : ''}>SOP LIBRARY</a>
+          <a onClick={() => setCurrentTab('flipbatch')} className={currentTab === 'flipbatch' ? 'active' : ''}>FLIPBATCH PRO</a>
+          <a onClick={() => setCurrentTab('pdfhub')} className={currentTab === 'pdfhub' ? 'active' : ''}>DOC PREPROCESSOR</a>
+          <a onClick={() => setCurrentTab('brand')} className={currentTab === 'brand' ? 'active' : ''}>BRAND CENTRAL</a>
+          <a onClick={() => setCurrentTab('analytics')} className={currentTab === 'analytics' ? 'active' : ''}>ANALYTICS</a>
+          
+          <div style={{ padding: '32px 32px 8px 32px', fontSize: '10px', color: 'var(--text-muted)', letterSpacing: '0.1em' }}>CAPABILITIES</div>
+          <a href="#" className="disabled-tool">CAPTURE ENGINE</a>
+          <a href="#" className="disabled-tool">LOGIC OVERLAY</a>
+          <a href="#" onClick={(e) => { e.preventDefault(); if (selectedIds.length > 1) handleMerge(); }} className={selectedIds.length > 1 ? 'ready' : 'disabled-tool'}>
+            MERGE CORE {selectedIds.length > 1 ? `(${selectedIds.length})` : ''}
           </a>
         </nav>
+        
         <div className="sidebar-footer">
-          <div style={{ fontSize: '10px', opacity: 0.7, marginBottom: '8px' }}>SYSTEM HEALTH: OPTIMAL</div>
-          v1.2.0 • {isDarkMode ? 'DARK' : 'LIGHT'}
+          <div className="mono" style={{ fontSize: '9px', color: 'var(--text-muted)', marginBottom: '4px' }}>HEALTH: STABLE</div>
+          <div className="mono" style={{ fontSize: '9px', color: 'var(--text-muted)' }}>LVL: PLATINUM_EDITION</div>
         </div>
       </aside>
 
-      <style>{`
-        .sidebar { background: #1a1a1a; color: #eee; padding: 20px 0; display: flex; flexDirection: column; }
-        .sidebar-label { font-size: 10px; color: #666; padding: 0 20px; margin-top: 20px; font-weight: bold; }
-        .sidebar nav { flex: 1; margin-top: 10px; }
-        .sidebar nav a { display: flex; align-items: center; padding: 12px 20px; color: #bbb; text-decoration: none; cursor: pointer; border-left: 3px solid transparent; transition: all 0.2s; font-size: 13px; }
-        .sidebar nav a:hover { background: #222; color: #fff; }
-        .sidebar nav a.active { background: #222; color: #0066A7; border-left: 3px solid #0066A7; font-weight: bold; }
-        .sidebar nav a.disabled-tool { opacity: 0.5; font-size: 11px; }
-        .sidebar nav a.ready { background: #1b3a24; border-left-color: #28a745; color: #7cfc00; font-weight: bold; }
-        .sidebar .icon { margin-right: 12px; font-size: 16px; width: 20px; text-align: center; }
-        .sidebar-footer { padding: 20px; border-top: 1px solid #333; }
-      `}</style>
-
       <main className="main-content">
-        <header className="dashboard-header">
-          <div>
-            <h2>{currentTab === 'workflows' ? 'All Workflows' : 'FlipBatch Standalone Tool'}</h2>
-            <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}>
-              {currentTab === 'workflows' ? 'Manage your library of captured sessions.' : 'Instantly convert any PDF into a 3D branding asset.'}
-            </p>
+        <header className="dashboard-header cascade-item stagger-1">
+          <div style={{ flex: 1 }}>
+            <h2 className="title-accent">
+              {currentTab === 'workflows' ? 'Repository' : 
+               currentTab === 'flipbatch' ? 'FlipBatch' :
+               currentTab === 'pdfhub' ? 'Preprocessor' : 'Studio Configuration'}
+            </h2>
+            <div className="mono" style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+              {workflows.length} OBJECTS DETECTED • SYSTEM_READY
+            </div>
           </div>
+          
           <div className="header-actions">
-            {selectedIds.length > 1 && (
-               <button className="btn" style={{ background: '#28A745' }} onClick={handleMerge}>
-                 Merge {selectedIds.length} Selected
-               </button>
-            )}
-            <button className="theme-toggle" onClick={() => toggleTheme()}>
-              {isDarkMode ? '☀️' : '🌙'}
+            <button className="theme-toggle" onClick={() => toggleTheme()} title="Switch Atmosphere">
+              {isDarkMode ? '☼' : '☾'}
             </button>
-            <input type="text" placeholder="Search processes..." />
-            <label className="btn" style={{ cursor: 'pointer' }}>
-              <span>Import PDF</span>
+            <input type="text" placeholder="Filter objects..." className="mono" style={{ fontSize: '12px' }} />
+            <label className="btn btn-secondary" style={{ cursor: 'pointer', fontSize: '11px' }}>
+              IMPORT PDF
               <input type="file" accept=".pdf" onChange={handleImportPdf} style={{ display: 'none' }} />
             </label>
-            <button className="btn">New Capture</button>
+            <button className="btn" style={{ fontSize: '11px' }}>NEW SESSION</button>
           </div>
         </header>
 
         {currentTab === 'workflows' && (
           <div className="workflow-grid">
-            {workflows.map(wf => (
-              <div key={wf.id} className={`workflow-card ${selectedIds.includes(wf.id) ? 'selected' : ''}`} onClick={() => toggleSelection(wf.id)}>
+            {workflows.map((wf, idx) => (
+              <div key={wf.id} className={`workflow-card cascade-item stagger-${Math.min(idx + 2, 5)} ${selectedIds.includes(wf.id) ? 'selected' : ''}`} onClick={() => toggleSelection(wf.id)}>
                 <div className="card-preview">
                   {wf.steps[0]?.screenshotDataUrl ? (
                     <img src={wf.steps[0].screenshotDataUrl} />
                   ) : (
-                    <div className="placeholder" style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ccc' }}>No Preview</div>
+                    <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.02)', color: 'var(--text-muted)', fontSize: '12px' }}>NO_PREVIEW_IMG</div>
                   )}
                   <div className="card-overlay" onClick={(e) => e.stopPropagation()}>
-                    <button onClick={() => openFlipbook(wf.id)}>▶ Play Flipbook</button>
+                    <button onClick={() => openFlipbook(wf.id)}>PLAY STUDIO</button>
                   </div>
                 </div>
                 <div className="card-info">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-                    <h4>{wf.title}</h4>
-                    <input type="checkbox" checked={selectedIds.includes(wf.id)} readOnly />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <h4 style={{ margin: 0, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>{wf.title}</h4>
+                    <input type="checkbox" checked={selectedIds.includes(wf.id)} readOnly style={{ width: '14px', height: '14px' }} />
                   </div>
-                  <p>{wf.steps.length} Steps • {new Date(wf.updatedAt).toLocaleDateString()}</p>
+                  <div className="mono" style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    {wf.steps.length} STPS • {new Date(wf.updatedAt).toLocaleDateString()}
+                  </div>
                   <div className="card-actions" onClick={(e) => e.stopPropagation()}>
-                    <button onClick={() => handleTranslate(wf)}>🌐 Translate</button>
-                    <button className="delete" onClick={(e: any) => handleDelete(wf.id, e)}>Delete</button>
+                    <button onClick={() => handleTranslate(wf)}>LOCALIZE</button>
+                    <button className="delete" onClick={(e: any) => handleDelete(wf.id, e)}>PURGE</button>
                   </div>
                 </div>
               </div>
             ))}
             
             {workflows.length === 0 && (
-              <div className="empty-state">
-                <p>No workflows captured yet.</p>
-                <button className="btn">Start Your First Capture</button>
+              <div className="empty-state cascade-item stagger-2">
+                <p>REPOSITORY EMPTY</p>
+                <button className="btn btn-secondary">INIT FIRST CAPTURE</button>
               </div>
             )}
           </div>
         )}
 
         {currentTab === 'flipbatch' && (
-          <div className="flipbatch-standalone" style={{ textAlign: 'center', padding: '60px', background: 'var(--card-bg)', borderRadius: '12px', border: '2px dashed var(--border)' }}>
-             <h3 style={{ fontSize: '24px', marginBottom: '16px' }}>Drop a PDF to Flip</h3>
-             <p style={{ color: 'var(--text-muted)', marginBottom: '32px' }}>This tool converts existing PDFs into standalone branded flipbooks using FlipBatch technology.</p>
-             <label className="btn" style={{ padding: '20px 40px', fontSize: '18px', cursor: 'pointer' }}>
-               <span>Select PDF File</span>
+          <div className="card flipbatch-standalone cascade-item stagger-2" style={{ textAlign: 'center', padding: '80px 40px', border: '1px dashed var(--border)', background: 'transparent' }}>
+             <h2 className="title-accent" style={{ fontSize: '28px', marginBottom: '16px' }}>DROP_PDF_TO_FLIP</h2>
+             <p style={{ color: 'var(--text-muted)', marginBottom: '40px', maxWidth: '500px', margin: '0 auto 40px auto' }}>Convert existing enterprise documentation into high-fidelity 3D interactive assets using FlipBatch Studio.</p>
+             <label className="btn" style={{ padding: '16px 48px', fontSize: '14px', cursor: 'pointer' }}>
+               OPEN ASSET
                <input type="file" accept=".pdf" onChange={handleImportPdf} style={{ display: 'none' }} />
              </label>
-             <div style={{ marginTop: '40px', display: 'flex', justifyContent: 'center', gap: '20px' }}>
-                <div style={{ padding: '12px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12px' }}>✔️ High Fidelity 3D</div>
-                <div style={{ padding: '12px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12px' }}>✔️ Brand Alignment</div>
-                <div style={{ padding: '12px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12px' }}>✔️ Audio Themes</div>
-             </div>
           </div>
         )}
 
-        {currentTab === 'pdfhub' && (
-           <PdfHub />
-        )}
+        {currentTab === 'pdfhub' && <div className="cascade-item stagger-2"><PdfHub /></div>}
 
         {currentTab === 'brand' && (
-          <div className="brand-central" style={{ background: 'var(--card-bg)', padding: '40px', borderRadius: '12px' }}>
-             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h3>[Tool 4/13] Brand & Platinum Certification Hub</h3>
-                <div style={{ padding: '4px 12px', background: '#FFD700', color: '#000', borderRadius: '20px', fontSize: '10px', fontWeight: 'bold' }}>💎 PLATINUM STATUS: ACTIVE</div>
+          <div className="card brand-central cascade-item stagger-2">
+             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
+                <h2 className="title-accent" style={{ margin: 0 }}>Identity Core</h2>
+                <div className="mono" style={{ padding: '4px 12px', background: 'rgba(139,92,246,0.1)', color: 'var(--primary)', borderRadius: '4px', fontSize: '9px', fontWeight: 'bold' }}>PLATINUM_VERIFIED</div>
              </div>
-             <p style={{ color: 'var(--text-muted)', marginBottom: '24px' }}>Force global brand identity and legally-certified digital sign-offs.</p>
-             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '40px' }}>
+             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '48px' }}>
                 <div>
-                   <div style={{ marginBottom: '16px' }}>
-                      <label style={{ display: 'block', fontSize: '14px', marginBottom: '8px' }}>Primary Brand Color</label>
-                      <input type="color" defaultValue="#0066A7" style={{ width: '100%', height: '40px' }} />
+                   <div style={{ marginBottom: '24px' }}>
+                      <label className="mono" style={{ display: 'block', fontSize: '10px', marginBottom: '8px', color: 'var(--text-muted)' }}>PRIMARY_BRAND_AXIS</label>
+                      <input type="color" defaultValue="#8b5cf6" style={{ width: '100%', height: '48px', background: 'transparent' }} />
                    </div>
-                   <div style={{ marginBottom: '20px', padding: '16px', background: '#f0f7ff', borderRadius: '8px', border: '1px solid #d0e7ff' }}>
-                      <strong>🛡️ Tool 13: Corporate Seal (Compliance)</strong>
-                      <div style={{ fontSize: '11px', marginTop: '8px' }}>
-                         Automatic Document ID Generation: <code>PCS-{Math.random().toString(36).substr(2, 9).toUpperCase()}</code>
+                   <div className="card" style={{ padding: '24px', background: 'rgba(255,255,255,0.02)' }}>
+                      <strong className="mono" style={{ fontSize: '11px', display: 'block', marginBottom: '12px' }}>COMPLIANCE_SIGNATURE</strong>
+                      <div className="mono" style={{ fontSize: '10px', color: 'var(--text-muted)', marginBottom: '16px' }}>
+                         DOC_ID: <code style={{ color: 'var(--text-main)' }}>PCS-{Math.random().toString(36).substr(2, 9).toUpperCase()}</code>
                       </div>
-                      <div style={{ marginTop: '12px' }}>
-                         <label style={{ fontSize: '12px' }}>Certified Authority Name</label>
-                         <input type="text" placeholder="Global Compliance Lead" style={{ width: '100%', padding: '4px' }} />
-                      </div>
+                      <input type="text" placeholder="AUTHORITY_NAME" className="mono" style={{ padding: '8px', fontSize: '11px' }} />
                    </div>
                 </div>
-                <div style={{ borderLeft: '1px solid var(--border)', paddingLeft: '40px' }}>
-                   <label style={{ display: 'block', fontSize: '14px', marginBottom: '8px' }}>Global Watermark / Logo</label>
-                   <div style={{ width: '100%', height: '100px', border: '1px dashed #ccc', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999', marginBottom: '20px' }}>
-                      Click to upload Brand SVG
+                <div style={{ borderLeft: '1px solid var(--border)', paddingLeft: '48px' }}>
+                   <label className="mono" style={{ display: 'block', fontSize: '10px', marginBottom: '8px', color: 'var(--text-muted)' }}>GLOBAL_IDENTITY_MARK</label>
+                   <div style={{ width: '100%', height: '120px', border: '1px dashed var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '11px', marginBottom: '24px' }}>
+                      UPLOAD_BRAND_SVG
                    </div>
-                   
-                   <label style={{ display: 'block', fontSize: '14px', marginBottom: '8px' }}>Digital Sign-off (Certified Signature)</label>
-                   <div style={{ background: '#eee', borderRadius: '4px', padding: '10px' }}>
-                      <canvas id="signature-pad" width="300" height="100" style={{ background: 'white', cursor: 'crosshair', width: '100%' }}></canvas>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px' }}>
-                        <button className="btn btn-secondary" style={{ fontSize: '11px' }} onClick={() => {
-                          const canvas = document.getElementById('signature-pad') as HTMLCanvasElement;
-                          const ctx = canvas.getContext('2d');
-                          if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
-                        }}>Clear Signature</button>
-                        <span style={{ fontSize: '10px', color: '#666' }}>Certified Enterprise Signature</span>
-                      </div>
+                   <label className="mono" style={{ display: 'block', fontSize: '10px', marginBottom: '8px', color: 'var(--text-muted)' }}>CERTIFIED_SIGN_OFF</label>
+                   <div style={{ background: 'white', borderRadius: '4px', padding: '12px' }}>
+                      <canvas id="signature-pad" width="300" height="100" style={{ background: 'white', cursor: 'crosshair', width: '100%', height: '80px' }}></canvas>
                    </div>
                 </div>
              </div>
-             <button className="btn" style={{ marginTop: '32px' }}>Save Global Identity</button>
+             <button className="btn" style={{ marginTop: '48px', width: '100%' }}>PERSIST IDENTITY CONFIG</button>
           </div>
         )}
 
         {currentTab === 'analytics' && (
-          <div className="analytics-hub" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px' }}>
-             <div className="stat-card" style={{ background: 'var(--card-bg)', padding: '24px', borderRadius: '12px' }}>
-                <span style={{ fontSize: '12px', color: '#666' }}>TOTAL CAPTURES</span>
-                <div style={{ fontSize: '32px', fontWeight: 'bold', marginTop: '8px' }}>{workflows.length}</div>
-                <div style={{ fontSize: '11px', color: '#28A745', marginTop: '8px' }}>↑ 12% vs last month</div>
+          <div className="analytics-hub cascade-item stagger-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '24px' }}>
+             <div className="card" style={{ padding: '32px' }}>
+                <span className="mono" style={{ fontSize: '10px', color: 'var(--text-muted)' }}>TOTAL_CAPTURES</span>
+                <div style={{ fontSize: '40px', fontWeight: '700', marginTop: '12px' }}>{workflows.length}</div>
+                <div className="mono" style={{ fontSize: '9px', color: '#10b981', marginTop: '12px' }}>STATUS: OPTIMAL</div>
              </div>
-             <div className="stat-card" style={{ background: 'var(--card-bg)', padding: '24px', borderRadius: '12px' }}>
-                <span style={{ fontSize: '12px', color: '#666' }}>FLIPBOOK ENGAGEMENT</span>
-                <div style={{ fontSize: '32px', fontWeight: 'bold', marginTop: '8px' }}>1.2k</div>
-                <div style={{ fontSize: '11px', color: '#0066A7', marginTop: '8px' }}>Avg view time: 4m 12s</div>
+             <div className="card" style={{ padding: '32px' }}>
+                <span className="mono" style={{ fontSize: '10px', color: 'var(--text-muted)' }}>USER_ENGAGEMENT</span>
+                <div style={{ fontSize: '40px', fontWeight: '700', marginTop: '12px' }}>1.2K</div>
+                <div className="mono" style={{ fontSize: '9px', color: 'var(--primary)', marginTop: '12px' }}>AVG_SESSION: 4M_12S</div>
              </div>
-             <div className="stat-card" style={{ background: 'var(--card-bg)', padding: '24px', borderRadius: '12px' }}>
-                <span style={{ fontSize: '12px', color: '#666' }}>ESTIMATED SAVINGS</span>
-                <div style={{ fontSize: '32px', fontWeight: 'bold', marginTop: '8px' }}>$4,250</div>
-                <div style={{ fontSize: '11px', color: '#666', marginTop: '8px' }}>Based on $50/hr labor rate</div>
+             <div className="card" style={{ padding: '32px' }}>
+                <span className="mono" style={{ fontSize: '10px', color: 'var(--text-muted)' }}>COMPUTATIONAL_SAVINGS</span>
+                <div style={{ fontSize: '40px', fontWeight: '700', marginTop: '12px' }}>$4.2K</div>
+                <div className="mono" style={{ fontSize: '9px', color: 'var(--text-muted)', marginTop: '12px' }}>ESTIMATED_STUDIO_ROI</div>
              </div>
           </div>
         )}
       </main>
       <style>{`
-        .workflow-card.selected { border: 2px solid var(--primary); }
+        .workflow-card.selected { border: 2px solid var(--primary); box-shadow: 0 0 20px rgba(139,92,246,0.2); }
       `}</style>
     </div>
   );
-}
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(err => console.log('SW registration failed:', err));
-  });
 }
 
 render(<Dashboard />, document.getElementById('app')!);

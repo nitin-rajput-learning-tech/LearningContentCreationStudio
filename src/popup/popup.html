@@ -4,87 +4,112 @@
   <meta charset="UTF-8">
   <title>Learning Content Creation Studio</title>
   <style>
+    :root {
+      --bg: #020617;
+      --surface: #0f172a;
+      --border: rgba(255, 255, 255, 0.08);
+      --primary: #8b5cf6;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+    }
     body {
       font-family: 'Outfit', sans-serif;
-      width: 300px;
-      padding: 16px;
+      width: 280px;
+      padding: 24px;
       margin: 0;
-      color: #333;
+      color: var(--text);
+      background-color: var(--bg);
     }
     .header-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 16px;
+      margin-bottom: 24px;
     }
     h1 {
-      font-size: 16px;
+      font-size: 14px;
+      font-weight: 700;
       margin: 0;
+      letter-spacing: -0.02em;
     }
     #status-dot {
-      width: 10px;
-      height: 10px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background-color: #ccc;
+      background-color: var(--border);
+      transition: all 0.3s ease;
     }
     .recording #status-dot {
-      background-color: #ff0000;
-      box-shadow: 0 0 5px #ff0000;
-      animation: blink 1s infinite;
+      background-color: #ef4444;
+      box-shadow: 0 0 12px #ef4444;
+      animation: pulse 1.5s infinite;
     }
-    @keyframes blink {
-      0% { opacity: 1; }
-      50% { opacity: 0.3; }
-      100% { opacity: 1; }
+    @keyframes pulse {
+      0% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.2); opacity: 0.6; }
+      100% { transform: scale(1); opacity: 1; }
     }
     button {
       width: 100%;
-      padding: 10px;
-      font-size: 14px;
-      font-weight: bold;
+      padding: 12px;
+      font-size: 12px;
+      font-weight: 700;
       color: white;
-      background-color: #0066A7;
-      border: none;
-      border-radius: 4px;
+      background-color: var(--primary);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 6px;
       cursor: pointer;
+      font-family: 'Outfit', sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     }
     button:hover {
-      background-color: #005085;
+      background-color: #7c3aed;
+      transform: translateY(-1px);
     }
     #stop-btn {
-      background-color: #d93025;
+      background-color: #1e293b;
+      border-color: #ef4444;
+      color: #ef4444;
       display: none;
     }
     #stop-btn:hover {
-      background-color: #b3261e;
-    }
-    p {
-      font-size: 12px;
-      color: #555;
-      margin-top: 12px;
+      background-color: rgba(239, 68, 68, 0.1);
     }
     #view-btn {
-      background-color: #f0f0f0;
-      color: #333;
-      margin-top: 8px;
+      background-color: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      margin-top: 12px;
     }
     #view-btn:hover {
-      background-color: #e0e0e0;
+      background-color: rgba(255,255,255,0.03);
+      color: var(--text);
+    }
+    #status-text {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 20px;
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
     }
   </style>
 </head>
-<body>
+<body class="glass">
   <div class="header-row">
-    <div style="display: flex; align-items: center; gap: 8px;">
-      <img src="/public/icon.png" alt="logo" style="width: 24px; height: 24px;">
-      <h1>ProcessCapture</h1>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <img src="/icon.png" alt="logo" style="width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 4px;">
+      <h1>STUDIO_CAPTURE</h1>
     </div>
     <div id="status-dot"></div>
   </div>
-  <button id="start-btn">Start Recording</button>
-  <button id="stop-btn">Stop Recording</button>
-  <button id="view-btn">View Workflows</button>
-  <p id="status-text">Click to start capturing.</p>
+  <button id="start-btn">Inception Start</button>
+  <button id="stop-btn">Finalize Session</button>
+  <button id="view-btn">Review Library</button>
+  <p id="status-text">Standby // Ready for ingest</p>
 
   <script type="module" src="./popup.ts"></script>
 </body>

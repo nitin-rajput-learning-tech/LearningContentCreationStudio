@@ -1,13 +1,11 @@
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useRef } from 'preact/hooks';
 import { WorkflowStorage } from '../../lib/storage-provider';
 import { Workflow, Step } from '../../types/workflow';
 import { ExportPanel } from './ExportPanel';
 import { ScreenshotEditor } from '../components/ScreenshotEditor';
-import { generateAiDescription, generateAiQuiz } from '../../lib/ai';
-import { StorageProvider } from '../../lib/storage-provider';
+import { generateAiDescription } from '../../lib/ai';
 import { TrainerWaveform } from '../components/TrainerWaveform';
 import { OcrService } from '../../lib/ocr-service';
-import { VoiceService } from '../../lib/voice';
 import { TranslatorHub } from '../../lib/translator-hub';
 import { DapPlayer } from '../../lib/runtime/dap-player';
 import { TtsService } from '../../lib/tts';
@@ -17,17 +15,47 @@ interface EditorProps {
   onBack: () => void;
 }
 
+/** Collapsible tool panel — Studio Minimal Style */
+function ToolSection({ title, children }: { title: string; children: any }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ marginTop: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--surface-border)', overflow: 'hidden', background: 'rgba(255,255,255,0.01)' }}>
+      <button
+        onClick={() => setOpen(o => !o)}
+        style={{
+          width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          padding: '10px 16px', background: 'rgba(255,255,255,0.03)', border: 'none',
+          cursor: 'pointer', fontSize: '11px', fontWeight: '700', color: 'var(--text-muted)',
+          textAlign: 'left', textTransform: 'uppercase', letterSpacing: '0.05em'
+        }}
+      >
+        <span>{title}</span>
+        <span style={{ fontSize: '12px' }}>{open ? '−' : '+'}</span>
+      </button>
+      {open && <div style={{ padding: '16px' }}>{children}</div>}
+    </div>
+  );
+}
+
 export function WorkflowEditor({ workflowId, onBack }: EditorProps) {
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
   const [showExport, setShowExport] = useState(false);
   const [editingScreenshotId, setEditingScreenshotId] = useState<string | null>(null);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [isOcrScanning, setIsOcrScanning] = useState(false);
+  const [isTranslating, setIsTranslating] = useState(false);
+
+  // Per-step voice recording state
+  const recorderRef = useRef<Record<string, MediaRecorder | null>>({});
+  const streamRef = useRef<Record<string, MediaStream | null>>({});
+  const [activeRecordingStepId, setActiveRecordingStepId] = useState<string | null>(null);
+  const [currentRecordingStream, setCurrentRecordingStream] = useState<MediaStream | null>(null);
+  const [ocrProgress, setOcrProgress] = useState<{ status: string; p: number } | null>(null);
 
   useEffect(() => {
     if (workflowId) {
       WorkflowStorage.getWorkflow(workflowId).then((w: any) => {
         if (w) {
-          // Platinum Upgrade: Ensure Doc ID exists
           if (!w.docId) {
             w.docId = `PCS-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
             WorkflowStorage.saveWorkflow(w);
@@ -54,33 +82,28 @@ export function WorkflowEditor({ workflowId, onBack }: EditorProps) {
 
   const updateStep = (stepId: string, updates: Partial<Step>) => {
     if (!workflow) return;
-    const steps = workflow.steps.map(s => s.id === stepId ? { ...s, ...updates } : s);
-    updateWorkflowSteps(steps);
+    updateWorkflowSteps(workflow.steps.map(s => s.id === stepId ? { ...s, ...updates } : s));
   };
 
   const updateStepDescription = (stepId: string, newDesc: string) => {
     if (!workflow) return;
-    const steps = workflow.steps.map(s => s.id === stepId ? { ...s, description: newDesc } : s);
-    updateWorkflowSteps(steps);
+    updateWorkflowSteps(workflow.steps.map(s => s.id === stepId ? { ...s, description: newDesc } : s));
   };
 
   const updateQuiz = (stepId: string, quiz: any) => {
     if (!workflow) return;
-    const steps = workflow.steps.map((s: Step) => s.id === stepId ? { ...s, quiz } : s);
-    updateWorkflowSteps(steps);
+    updateWorkflowSteps(workflow.steps.map((s: Step) => s.id === stepId ? { ...s, quiz } : s));
   };
 
   const updateBranches = (stepId: string, branches: any) => {
     if (!workflow) return;
-    const steps = workflow.steps.map((s: Step) => s.id === stepId ? { ...s, branches } : s);
-    updateWorkflowSteps(steps);
+    updateWorkflowSteps(workflow.steps.map((s: Step) => s.id === stepId ? { ...s, branches } : s));
   };
 
   const generateStepAiDescription = async (stepId: string) => {
     if (!workflow) return;
     const step = workflow.steps.find(s => s.id === stepId);
     if (!step) return;
-
     try {
       const aiDesc = await generateAiDescription(step);
       updateStepDescription(stepId, aiDesc);
@@ -96,7 +119,7 @@ export function WorkflowEditor({ workflowId, onBack }: EditorProps) {
       const newSteps = [...workflow.steps];
       for (const step of newSteps) {
         if (!step.description || step.description === 'Performing default business action...') {
-           step.description = await generateAiDescription(step);
+          step.description = await generateAiDescription(step);
         }
       }
       updateWorkflowSteps(newSteps);
@@ -107,32 +130,59 @@ export function WorkflowEditor({ workflowId, onBack }: EditorProps) {
     }
   };
 
-  const startGuidedTour = () => {
-    if (!workflow) return;
-    alert('🚀 Starting Interactive Guided Tour...\n\nIn the production browser, this will overlay step-by-step tooltips directly on the target website.');
-    DapPlayer.start(workflow);
-  };
-
   const handleNarrate = async (stepId: string) => {
     if (!workflow) return;
     const step = workflow.steps.find(s => s.id === stepId);
     if (!step) return;
-
     try {
       const config = await TtsService.getConfig();
       const audioUrl = await TtsService.generateSpeech(step.description || step.title, config);
-      
       if (audioUrl) {
-        // Update step with audio URL for persistent playback in this session
-        const newSteps = workflow.steps.map(s => s.id === stepId ? { ...s, audioDataUrl: audioUrl } : s);
-        updateWorkflowSteps(newSteps);
-        
-        // Auto-play the new clip
-        const audio = new Audio(audioUrl);
-        audio.play();
+        updateWorkflowSteps(workflow.steps.map(s => s.id === stepId ? { ...s, audioDataUrl: audioUrl } : s));
+        new Audio(audioUrl).play();
       }
     } catch (err: any) {
       alert(`Narration failed: ${err.message}`);
+    }
+  };
+
+  const startVoiceRecording = async (stepId: string) => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current[stepId] = stream;
+      setCurrentRecordingStream(stream);
+      const recorder = new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (workflow) {
+            updateWorkflowSteps(
+              workflow.steps.map(s => s.id === stepId ? { ...s, audioDataUrl: reader.result as string } : s)
+            );
+          }
+        };
+        reader.readAsDataURL(blob);
+        streamRef.current[stepId]?.getTracks().forEach(t => t.stop());
+        streamRef.current[stepId] = null;
+        setCurrentRecordingStream(null);
+        recorderRef.current[stepId] = null;
+        setActiveRecordingStepId(null);
+      };
+      recorder.start();
+      recorderRef.current[stepId] = recorder;
+      setActiveRecordingStepId(stepId);
+    } catch {
+      alert('Microphone access denied.');
+    }
+  };
+
+  const stopVoiceRecording = (stepId: string) => {
+    const recorder = recorderRef.current[stepId];
+    if (recorder && recorder.state === 'recording') {
+      recorder.stop();
     }
   };
 
@@ -142,18 +192,22 @@ export function WorkflowEditor({ workflowId, onBack }: EditorProps) {
     });
   };
 
-  const handleImageUpload = (e: any, stepId: string) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => saveScreenshot(stepId, ev.target?.result as string);
-    reader.readAsDataURL(file);
+  const captureFullPage = async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return;
+    chrome.tabs.sendMessage(tab.id, { 
+      type: 'INIT_FULL_CAPTURE', 
+      payload: { type: 'custom', title: 'FULL PAGE CAPTURE', element: null } 
+    }, (res) => {
+      if (res?.success) {
+        window.location.reload(); // Refresh to show new step
+      }
+    });
   };
 
   const saveScreenshot = async (stepId: string, newDataUrl: string) => {
     if (!workflow) return;
-    const steps = workflow.steps.map((s: Step) => s.id === stepId ? { ...s, screenshotDataUrl: newDataUrl } : s);
-    updateWorkflowSteps(steps);
+    updateWorkflowSteps(workflow.steps.map((s: Step) => s.id === stepId ? { ...s, screenshotDataUrl: newDataUrl } : s));
     setEditingScreenshotId(null);
   };
 
@@ -161,15 +215,13 @@ export function WorkflowEditor({ workflowId, onBack }: EditorProps) {
     if (!workflow) return;
     const steps = [...workflow.steps];
     if (index + direction < 0 || index + direction >= steps.length) return;
-    const temp = steps[index];
-    steps[index] = steps[index + direction];
-    steps[index + direction] = temp;
+    [steps[index], steps[index + direction]] = [steps[index + direction], steps[index]];
     steps.forEach((s, idx) => s.order = idx + 1);
     updateWorkflowSteps(steps);
   };
 
   const deleteStep = (stepId: string) => {
-    if (!workflow || !window.confirm("Delete this step?")) return;
+    if (!workflow || !window.confirm('Delete this step?')) return;
     const steps = workflow.steps.filter((s: Step) => s.id !== stepId);
     steps.forEach((s, idx) => s.order = idx + 1);
     updateWorkflowSteps(steps);
@@ -183,331 +235,242 @@ export function WorkflowEditor({ workflowId, onBack }: EditorProps) {
       type: 'manual',
       title: 'New Manual Step',
       description: '',
+      screenshotDataUrl: '',
     };
     updateWorkflowSteps([...workflow.steps, newStep]);
   };
 
-  if (!workflow) return <div>Loading Studio Session...</div>;
+  const runOcrScan = async () => {
+    if (!workflow || isOcrScanning) return;
+    setIsOcrScanning(true);
+    try {
+      const newSteps = [...workflow.steps];
+      for (let i = 0; i < newSteps.length; i++) {
+        const step = newSteps[i];
+        if (step.screenshotDataUrl && !step.title) {
+          const text = await OcrService.scan(step.screenshotDataUrl, (status, p) => {
+            setOcrProgress({ status: `STEP ${i+1}/${newSteps.length}: ${status}`, p });
+          });
+          step.title = text.split('\n')[0].substring(0, 50) || 'Detected Step';
+          step.description = text.substring(0, 200);
+        }
+      }
+      updateWorkflowSteps(newSteps);
+    } catch (e) {
+      alert('OCR failed.');
+    } finally {
+      setIsOcrScanning(false);
+      setOcrProgress(null);
+    }
+  };
+
+  const runTranslate = async () => {
+    if (!workflow || isTranslating) return;
+    const lang = prompt('Target language code (en, hi, fr, ja):', 'hi');
+    if (!lang) return;
+    setIsTranslating(true);
+    try {
+      const translated = await TranslatorHub.translateWorkflow(workflow, lang);
+      setWorkflow(translated);
+      await WorkflowStorage.saveWorkflow(translated);
+    } catch (err: any) {
+      alert(`Translation failed: ${err.message}`);
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  if (!workflow) return <div style={{ padding: '48px', textAlign: 'center', fontFamily: 'JetBrains Mono' }}>STUDIO_INIT...</div>;
 
   return (
     <div className="workflow-editor">
       {showExport && <ExportPanel workflow={workflow} onClose={() => setShowExport(false)} />}
-      
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: '16px', gap: '8px' }}>
-        <button className="btn btn-secondary" onClick={onBack}>&larr; Exit</button>
-        <input 
-          type="text" 
-          value={workflow.title} 
+
+      {/* Row 1: Cockpit Controls */}
+      <div className="cascade-item stagger-1" style={{ display: 'flex', alignItems: 'center', marginBottom: '12px', gap: '12px' }}>
+        <button className="btn btn-secondary" onClick={onBack} style={{ whiteSpace: 'nowrap', padding: '8px 16px', fontSize: '12px' }}>EXIT STUDIO</button>
+        <input
+          type="text"
+          value={workflow.title}
           onInput={updateTitle}
-          style={{ flex: 1, fontSize: '18px', fontWeight: 'bold', padding: '4px', border: '1px solid #ccc', borderRadius: '4px' }}
+          placeholder="Workflow Title"
+          style={{ flex: 1, fontSize: '16px', fontWeight: '700', padding: '8px 12px', border: 'none', background: 'transparent' }}
         />
-        <button 
-          className="btn btn-secondary" 
-          onClick={generateAllAiDescriptions} 
-          disabled={isGeneratingAi}
-          style={{ fontSize: '11px', whiteSpace: 'nowrap' }}
-        >
-          {isGeneratingAi ? '✨ Writing...' : '✨ Master Magic Write'}
-        </button>
-        <button 
-          className="btn btn-secondary" 
-          style={{ fontSize: '11px', whiteSpace: 'nowrap', border: '1px solid #FFD700' }}
-          onClick={async () => {
-            setIsGeneratingAi(true);
-            try {
-              for (const step of workflow.steps) {
-                 if (step.screenshotDataUrl && !step.title) {
-                    const text = await OcrService.scan(step.screenshotDataUrl);
-                    step.title = text.split('\n')[0].substring(0, 50) || "Detected Step";
-                    step.description = text.substring(0, 200);
-                 }
-              }
-              await WorkflowStorage.saveWorkflow(workflow);
-            } catch (e) {
-              console.error(e);
-            } finally {
-              setIsGeneratingAi(false);
-            }
-          }}
-        >
-           ✨ Vision Scan
-        </button>
-         <button 
-           className="btn btn-secondary" 
-           style={{ fontSize: '11px', whiteSpace: 'nowrap', border: '1px solid #00AAFF' }}
-           onClick={async () => {
-              const lang = prompt("Enter target language code (e.g., hi, fr, es, de, ja):", "hi");
-              if (!lang || !workflow) return;
-              setIsGeneratingAi(true);
-              try {
-                const translated = await TranslatorHub.translateWorkflow(workflow, lang);
-                setWorkflow(translated);
-                await WorkflowStorage.saveWorkflow(translated);
-              } finally {
-                setIsGeneratingAi(false);
-              }
-           }}
-         >
-            🌍 Global Translate
-         </button>
-         <button 
-           className="btn btn-secondary" 
-           style={{ fontSize: '11px', whiteSpace: 'nowrap', border: '1px solid #4caf50', color: '#4caf50' }}
-           onClick={startGuidedTour}
-         >
-            ▶️ Play Guided Tour
-         </button>
-         <button className="btn" style={{ backgroundColor: '#0066A7' }} onClick={() => setShowExport(true)}>EXPORT</button>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', minHeight: '1000px' }}>
+      {/* Row 2: Action Toolbar */}
+      <div className="cascade-item stagger-2" style={{ display: 'flex', gap: '8px', marginBottom: '8px', flexWrap: 'wrap', alignItems: 'center', padding: '4px' }}>
+        <button className="btn btn-secondary" onClick={generateAllAiDescriptions} disabled={isGeneratingAi} style={{ fontSize: '10px', padding: '6px 12px' }}>
+          {isGeneratingAi ? 'PROCESSING...' : 'AI DESCRIBE'}
+        </button>
+        <button className="btn btn-secondary" onClick={runOcrScan} disabled={isOcrScanning} style={{ fontSize: '10px', padding: '6px 12px' }}>
+          {isOcrScanning ? 'SCANNING...' : 'VISION SCAN'}
+        </button>
+        <button className="btn btn-secondary" onClick={runTranslate} disabled={isTranslating} style={{ fontSize: '10px', padding: '6px 12px' }}>
+          LOCALIZE
+        </button>
+        <button className="btn btn-secondary" onClick={captureFullPage} style={{ fontSize: '10px', padding: '6px 12px' }}>
+           FULL CAPTURE
+        </button>
+        <button className="btn btn-secondary" style={{ fontSize: '10px', borderColor: 'var(--primary)', color: 'var(--primary)', padding: '6px 12px' }} onClick={() => DapPlayer.start(workflow)}>
+          GUIDED TOUR
+        </button>
+        <button className="btn" style={{ fontSize: '10px', marginLeft: 'auto', padding: '6px 16px' }} onClick={() => setShowExport(true)}>
+          EXPORT STUDIO
+        </button>
+      </div>
+
+      {ocrProgress && (
+        <div style={{ marginBottom: '16px', padding: '12px', background: 'rgba(139,92,246,0.1)', borderRadius: '4px', border: '1px solid var(--primary)' }}>
+           <div className="mono" style={{ fontSize: '9px', marginBottom: '4px' }}>OCR_VISION_STATUS: {ocrProgress.status.toUpperCase()}</div>
+           <div style={{ height: '4px', background: 'rgba(255,255,255,0.1)', borderRadius: '2px', overflow: 'hidden' }}>
+              <div style={{ Height: '100%', background: 'var(--primary)', width: `${ocrProgress.p}%`, transition: 'width 0.3s ease' }} />
+           </div>
+        </div>
+      )}
+
+      {/* Step List (Cascade) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {workflow.steps.map((step, index) => (
-          <div 
-            key={step.id} 
-            className="card step-card glass" 
-            style={{ borderLeft: '4px solid #8b5cf6', minHeight: '200px' }}
+          <div
+            key={step.id}
+            className={`card step-card glass cascade-item stagger-${Math.min(index + 3, 5)}`}
+            style={{ padding: '16px', overflow: 'hidden' }}
             id={`step-${step.id}`}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-               <div style={{ fontWeight: 'bold', fontSize: '16px' }}>Step {index + 1}</div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button onClick={() => handleNarrate(step.id)} title="Narrate with AI" style={{ background: '#7C3AED', color: 'white', border: 'none', borderRadius: '4px', padding: '2px 6px' }}>📢</button>
-                <button onClick={() => generateStepAiDescription(step.id)} title="AI Magic Write">✨</button>
-                <button onClick={() => moveStep(index, -1)} disabled={index === 0}>↑</button>
-                <button onClick={() => moveStep(index, 1)} disabled={index === workflow.steps.length - 1}>↓</button>
-                <button onClick={() => deleteStep(step.id)} style={{ color: 'red' }}>🗑</button>
+            {/* Step header row */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span className="mono" style={{ fontWeight: '700', fontSize: '14px', color: 'var(--primary)', background: 'rgba(139,92,246,0.1)', padding: '2px 8px', borderRadius: '4px' }}>
+                  STEP_{String(index + 1).padStart(2, '0')}
+                </span>
+                {step.audioDataUrl && <div className="recording-dot" />}
+              </div>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                <button className="btn btn-secondary" onClick={() => generateStepAiDescription(step.id)} title="AI Auto-Describe" style={{ padding: '4px 8px', fontSize: '10px' }}>AUTO</button>
+                <button className="btn btn-secondary" onClick={() => moveStep(index, -1)} disabled={index === 0} style={{ padding: '4px 8px', fontSize: '10px' }}>↑</button>
+                <button className="btn btn-secondary" onClick={() => moveStep(index, 1)} disabled={index === workflow.steps.length - 1} style={{ padding: '4px 8px', fontSize: '10px' }}>↓</button>
+                <button className="btn btn-secondary" onClick={() => deleteStep(step.id)} style={{ padding: '4px 8px', fontSize: '10px', color: '#ef4444' }}>DEL</button>
               </div>
             </div>
 
+            {/* Screenshot area */}
             {step.screenshotDataUrl ? (
-              <div style={{ position: 'relative', marginBottom: '12px', minHeight: '150px', background: 'rgba(255,255,255,0.02)', borderRadius: '8px' }}>
-                <img 
-                  src={step.screenshotDataUrl} 
-                  loading="lazy"
-                  style={{ width: '100%', borderRadius: '8px', display: 'block', border: '1px solid var(--surface-border)' }} 
-                />
-                <div style={{ position: 'absolute', top: '8px', right: '8px', display: 'flex', gap: '4px' }}>
-                   <button className="btn btn-secondary" onClick={() => setEditingScreenshotId(step.id)}>✏️ Edit</button>
-                   <button className="btn btn-secondary" onClick={() => captureScreenshot(step.id)}>📸 Retake</button>
+              <div style={{ position: 'relative', marginBottom: '16px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', border: '1px solid var(--surface-border)' }}>
+                <img src={step.screenshotDataUrl} style={{ width: '100%', display: 'block' }} />
+                <div style={{ position: 'absolute', bottom: '8px', right: '8px', display: 'flex', gap: '6px' }}>
+                  <button className="btn btn-secondary" onClick={() => setEditingScreenshotId(step.id)} style={{ fontSize: '9px', padding: '3px 8px', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}>EDIT</button>
+                  <button className="btn btn-secondary" onClick={() => captureScreenshot(step.id)} style={{ fontSize: '9px', padding: '3px 8px', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}>RETAKE</button>
                 </div>
               </div>
             ) : (
-              <div style={{ padding: '20px', background: '#f5f5f5', textAlign: 'center', borderRadius: '4px', marginBottom: '12px', border: '1px dashed #ccc' }}>
-                <button className="btn btn-secondary" style={{ marginBottom: '8px' }} onClick={() => captureScreenshot(step.id)}>📸 Capture Visible Tab</button>
-                <div style={{ fontSize: '11px', color: '#666' }}>OR</div>
-                <input type="file" accept="image/*" onChange={(e) => handleImageUpload(e, step.id)} style={{ fontSize: '11px', marginTop: '8px' }} />
+              <div style={{ padding: '24px', background: 'rgba(255,255,255,0.02)', textAlign: 'center', borderRadius: 'var(--radius-sm)', marginBottom: '16px', border: '1px dashed var(--surface-border)' }}>
+                <button className="btn btn-secondary" onClick={() => captureScreenshot(step.id)} style={{ fontSize: '11px' }}>CAPTURE VISUAL</button>
               </div>
             )}
 
-             <div style={{ marginBottom: '12px' }}>
-               <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>Step Title</label>
-               <input 
-                 value={step.title} 
-                 onInput={(e: any) => updateStep(step.id, { title: e.target.value })}
-                 style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ddd' }}
-               />
-             </div>
-
-             {step.audioDataUrl && (
-               <div style={{ marginBottom: '12px', padding: '8px', background: '#f5f5f5', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{ fontSize: '12px' }}>🎧 Audio Clip:</span>
-                  <audio src={step.audioDataUrl} controls style={{ height: '30px', flex: 1 }} />
-               </div>
-             )}
-
-            <div style={{ marginBottom: '12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: '#666' }}>Description</label>
-                <div style={{ display: 'flex', gap: '4px' }}>
-                   <button 
-                    style={{ fontSize: '10px', background: 'none', border: '1px solid #ccc', borderRadius: '4px' }}
-                    onClick={() => VoiceService.startListening((text: string) => updateStepDescription(step.id, text), (err: any) => console.error(err))}
-                   >🎙️ Dictate</button>
-                   <button 
-                    style={{ fontSize: '10px', background: 'none', border: '1px solid #ccc', borderRadius: '4px' }}
-                    onClick={() => VoiceService.speak(step.description)}
-                   >🔊 Listen</button>
-                </div>
+            {/* Content Controls */}
+            <div style={{ display: 'grid', gap: '12px' }}>
+              <div>
+                <label className="mono" style={{ display: 'block', fontSize: '9px', color: 'var(--text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>Label</label>
+                <input
+                  value={step.title}
+                  onInput={(e: any) => updateStep(step.id, { title: e.target.value })}
+                  style={{ width: '100%', padding: '8px 12px', fontSize: '13px', background: 'rgba(255,255,255,0.02)' }}
+                />
               </div>
-              <textarea 
-                value={step.description} 
-                onInput={(e: any) => updateStepDescription(step.id, e.target.value)}
-                style={{ width: '100%', minHeight: '60px', padding: '6px' }}
-              />
+
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                  <label className="mono" style={{ fontSize: '9px', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Description</label>
+                  <button
+                    className="btn btn-secondary"
+                    style={{ fontSize: '9px', padding: '2px 8px', textTransform: 'uppercase' }}
+                    onClick={() => { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(step.description); window.speechSynthesis.speak(u); } }}
+                  >
+                    Audition
+                  </button>
+                </div>
+                <textarea
+                  value={step.description}
+                  onInput={(e: any) => updateStepDescription(step.id, e.target.value)}
+                  style={{ width: '100%', minHeight: '60px', padding: '8px 12px', fontSize: '12px', background: 'rgba(255,255,255,0.02)' }}
+                />
+              </div>
             </div>
 
-            {/* Tool 9: Localization Studio */}
-            <div style={{ marginTop: '16px', background: '#f0f7ff', padding: '12px', borderRadius: '8px', border: '1px solid #d0e4ff' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <strong style={{ fontSize: '13px' }}>🌍 Tool 9: Localization Studio (Side-by-Side)</strong>
-                <select 
+            {/* Voiceover Section */}
+            <ToolSection title="Vocal Narration">
+              {activeRecordingStepId === step.id ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <TrainerWaveform stream={currentRecordingStream} />
+                  <button className="btn" style={{ fontSize: '10px', background: '#ef4444' }} onClick={() => stopVoiceRecording(step.id)}>STOP & SAVE</button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                  <button className="btn btn-secondary" style={{ fontSize: '10px' }} onClick={() => startVoiceRecording(step.id)}>
+                    {step.audioDataUrl ? 'RECORD OVER' : 'RECORD VOICEOVER'}
+                  </button>
+                  <button className="btn btn-secondary" style={{ fontSize: '10px' }} onClick={() => handleNarrate(step.id)}>AI GEN</button>
+                  {step.audioDataUrl && <audio src={step.audioDataUrl} controls style={{ height: '24px', flex: 1 }} />}
+                </div>
+              )}
+            </ToolSection>
+
+            {/* Localization Section */}
+            <ToolSection title="Localization Hub">
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                <select
                   onInput={(e: any) => {
-                    if (!e.target.value) return;
-                    const newTrans = { ...(step.translations || {}) };
-                    newTrans[e.target.value] = { title: step.title, description: step.description };
-                    updateWorkflowSteps(workflow.steps.map(s => s.id === step.id ? { ...s, translations: newTrans } : s));
+                    const lang = e.target.value; if (!lang) return;
+                    const nt = { ...(step.translations || {}), [lang]: { title: step.title, description: step.description } };
+                    updateWorkflowSteps(workflow.steps.map(s => s.id === step.id ? { ...s, translations: nt } : s));
+                    e.target.value = '';
                   }}
-                  style={{ fontSize: '11px' }}
+                  style={{ fontSize: '10px', padding: '4px 8px' }}
                 >
-                  <option value="">+ Add Lang...</option>
-                  <option value="hi">Hindi</option>
-                  <option value="mr">Marathi</option>
-                  <option value="kn">Kannada</option>
+                  <option value="">+ ADD LANGUAGE</option>
+                  <option value="hi">HINDI</option><option value="fr">FRENCH</option><option value="ja">JAPANESE</option>
                 </select>
               </div>
               {step.translations && Object.entries(step.translations).map(([lang, data]) => (
-                <div key={lang} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '8px', padding: '8px', background: 'white', borderRadius: '4px' }}>
-                   <div style={{ fontSize: '11px', color: '#888' }}>
-                     <strong>EN:</strong> {step.title.substring(0, 30)}...
-                   </div>
-                   <div>
-                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <strong style={{ fontSize: '10px' }}>{lang.toUpperCase()}</strong>
-                        <button onClick={() => {
-                          const nt = { ...step.translations };
-                          delete nt[lang];
-                          updateWorkflowSteps(workflow.steps.map(s => s.id === step.id ? { ...s, translations: nt } : s));
-                        }} style={{ border: 'none', background: 'none', color: 'red', fontSize: '10px' }}>× Remove</button>
-                     </div>
-                     <input value={data.title} onInput={(e: any) => {
-                        const nt = { ...step.translations, [lang]: { ...data, title: e.target.value } };
-                        updateWorkflowSteps(workflow.steps.map(s => s.id === step.id ? { ...s, translations: nt } : s));
-                     }} style={{ width: '100%', fontSize: '11px', marginBottom: '2px' }} />
-                     <textarea value={data.description} onInput={(e: any) => {
-                        const nt = { ...step.translations, [lang]: { ...data, description: e.target.value } };
-                        updateWorkflowSteps(workflow.steps.map(s => s.id === step.id ? { ...s, translations: nt } : s));
-                     }} style={{ width: '100%', fontSize: '11px', minHeight: '40px' }} />
-                   </div>
+                <div key={lang} style={{ marginBottom: '8px', padding: '12px', background: 'rgba(255,255,255,0.02)', borderRadius: '4px', border: '1px solid var(--surface-border)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                    <span className="mono" style={{ fontSize: '10px', fontWeight: '700' }}>{lang.toUpperCase()}</span>
+                    <button style={{ color: '#ef4444', fontSize: '9px', background: 'none', border: 'none', cursor: 'pointer' }} onClick={() => { const nt = { ...step.translations }; delete nt[lang]; updateStep(step.id, { translations: nt }); }}>REMOVE</button>
+                  </div>
+                  <input value={data.title} onInput={(e: any) => { const nt = { ...step.translations, [lang]: { ...data, title: e.target.value } }; updateStep(step.id, { translations: nt }); }} style={{ width: '100%', fontSize: '11px', marginBottom: '4px' }} />
+                  <textarea value={data.description} onInput={(e: any) => { const nt = { ...step.translations, [lang]: { ...data, description: e.target.value } }; updateStep(step.id, { translations: nt }); }} style={{ width: '100%', fontSize: '11px', minHeight: '40px' }} />
                 </div>
               ))}
-            </div>
+            </ToolSection>
 
-            {/* Tool 10: Voiceover Studio */}
-            <div style={{ marginTop: '12px', background: '#fff9f0', padding: '12px', borderRadius: '8px', border: '1px solid #ffe8cc' }}>
-               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                 <strong style={{ fontSize: '13px' }}>🎙️ Tool 10: Voiceover Studio</strong>
-                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    {step.audioDataUrl && <button className="btn btn-secondary" onClick={() => updateWorkflowSteps(workflow.steps.map(s => s.id === step.id ? { ...s, audioDataUrl: undefined } : s))}>Delete</button>}
-                    <button 
-                      className="btn" 
-                      style={{ fontSize: '11px', padding: '4px 8px', background: '#F05A28', color: 'white', border: 'none' }}
-                      onClick={async () => {
-                        try {
-                          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                          // Set local stream for waveform feedback
-                          (window as any).currentStream = stream;
-                          
-                          const recorder = new MediaRecorder(stream);
-                          const chunks: any[] = [];
-                          recorder.ondataavailable = e => chunks.push(e.data);
-                          recorder.onstop = () => {
-                            const blob = new Blob(chunks, { type: 'audio/webm' });
-                            const reader = new FileReader();
-                            reader.onloadend = () => {
-                              updateWorkflowSteps(workflow.steps.map(s => s.id === step.id ? { ...s, audioDataUrl: reader.result as string } : s));
-                            };
-                            reader.readAsDataURL(blob);
-                            (window as any).currentStream = null;
-                            stream.getTracks().forEach(t => t.stop());
-                          };
+            {/* Knowledge Section */}
+            <ToolSection title="Interactive Quiz">
+              {!step.quiz ? (
+                <button className="btn btn-secondary" style={{ fontSize: '10px' }} onClick={() => updateQuiz(step.id, { question: 'Quiz Scenario?', options: ['Choice A', 'Choice B'], answerIndex: 0 })}>ADD INTERACTIVE QUIZ</button>
+              ) : (
+                <div style={{ display: 'grid', gap: '8px' }}>
+                  <input value={step.quiz.question} onInput={(e: any) => updateQuiz(step.id, { ...step.quiz!, question: e.target.value })} style={{ width: '100%', fontSize: '11px' }} />
+                  {step.quiz.options.map((opt: string, oi: number) => (
+                    <div key={oi} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      <input type="radio" checked={step.quiz!.answerIndex === oi} onChange={() => updateQuiz(step.id, { ...step.quiz!, answerIndex: oi })} />
+                      <input value={opt} onInput={(e: any) => { const no = [...step.quiz!.options]; no[oi] = e.target.value; updateQuiz(step.id, { ...step.quiz!, options: no }); }} style={{ flex: 1, fontSize: '10px' }} />
+                    </div>
+                  ))}
+                  <button className="btn btn-secondary" style={{ fontSize: '9px', color: '#ef4444' }} onClick={() => updateQuiz(step.id, undefined)}>PURGE QUIZ</button>
+                </div>
+              )}
+            </ToolSection>
 
-                          if (confirm("Recording... (Check Waveform above) Click OK to save.")) {
-                            recorder.stop();
-                          } else {
-                            recorder.start();
-                          }
-                        } catch (e) {
-                          alert("Microphone access denied.");
-                        }
-                      }}
-                    >
-                      {step.audioDataUrl ? '🔴 Re-record' : '🎙️ Record Narration'}
-                    </button>
-                 </div>
-               </div>
-               
-               <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'center' }}>
-                  <TrainerWaveform stream={(window as any).currentStream} />
-               </div>
+            {/* Logic Section */}
+            <ToolSection title="Adaptive Logic">
+              <button className="btn btn-secondary" style={{ fontSize: '10px' }} onClick={() => updateBranches(step.id, [...(step.branches || []), { id: crypto.randomUUID(), label: 'Logic Path...', targetStepId: step.id }])}>ADD BRANCH PATH</button>
+            </ToolSection>
 
-               {step.audioDataUrl && (
-                 <audio controls src={step.audioDataUrl} style={{ width: '100%', height: '30px', marginTop: '8px' }} />
-               )}
-            </div>
-
-            {/* Knowledge Check (Quiz) - Tool 6 */}
-            <div style={{ marginTop: '12px', background: '#f9f9f9', padding: '12px', borderRadius: '8px', border: '1px solid #eee' }}>
-               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <strong style={{ fontSize: '13px', color: '#0066A7' }}>🎓 Tool 6: Knowledge Check (Quiz)</strong>
-                  <div style={{ display: 'flex', gap: '4px' }}>
-                     <button 
-                       className="btn btn-secondary" 
-                       style={{ fontSize: '10px', background: '#e1f5fe' }} 
-                       onClick={async () => {
-                         const { geminiKey } = await StorageProvider.get(['geminiKey']);
-                         if (!geminiKey) return alert("Gemini Key needed for AI Quiz Forge");
-                         setIsGeneratingAi(true);
-                         try {
-                           const quiz = await generateAiQuiz(step, String(geminiKey));
-                           updateQuiz(step.id, quiz);
-                         } finally { setIsGeneratingAi(false); }
-                       }}
-                      >✨ AI Quiz Forge</button>
-                     {!step.quiz ? (
-                        <button className="btn btn-secondary" style={{ fontSize: '10px' }} onClick={() => updateQuiz(step.id, { question: 'Scenario Quiz Question?', options: ['Option A', 'Option B'], answerIndex: 0 })}>+ Add Quiz</button>
-                     ) : (
-                        <button style={{ background: 'none', border: 'none', color: 'red', fontSize: '10px' }} onClick={() => updateQuiz(step.id, undefined)}>Remove Quiz</button>
-                     )}
-                  </div>
-               </div>
-               {step.quiz && (
-                 <div>
-                    <input value={step.quiz.question} onInput={(e: any) => updateQuiz(step.id, { ...step.quiz, question: e.target.value })} style={{ width: '100%', marginBottom: '8px', fontSize: '12px' }} placeholder="The scenario question..." />
-                    {step.quiz.options.map((opt: string, oi: number) => (
-                      <div key={oi} style={{ display: 'flex', gap: '8px', marginBottom: '4px', alignItems: 'center' }}>
-                         <input type="radio" name={`q-${step.id}`} checked={step.quiz!.answerIndex === oi} onChange={() => updateQuiz(step.id, { ...step.quiz, answerIndex: oi })} />
-                         <input value={opt} onInput={(e: any) => {
-                           const no = [...step.quiz!.options];
-                           no[oi] = e.target.value;
-                           updateQuiz(step.id, { ...step.quiz, options: no });
-                         }} style={{ flex: 1, fontSize: '11px' }} />
-                         <button onClick={() => updateQuiz(step.id, { ...step.quiz, options: step.quiz!.options.filter((_: any, i: number) => i !== oi) })} style={{ color: 'red' }}>×</button>
-                      </div>
-                    ))}
-                    <button className="btn btn-secondary" style={{ fontSize: '10px' }} onClick={() => updateQuiz(step.id, { ...step.quiz, options: [...step.quiz!.options, 'New Option'] })}>+ Add Option</button>
-                 </div>
-               )}
-            </div>
-
-            {/* Logic Engine (Branching) */}
-            <div style={{ marginTop: '16px', borderTop: '1px dashed #ccc', paddingTop: '12px' }}>
-               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                 <strong style={{ fontSize: '13px' }}>🌿 Tool 3: Logic Engine (Branching)</strong>
-                 <button className="btn btn-secondary" style={{ fontSize: '10px' }} onClick={() => updateBranches(step.id, [...(step.branches || []), { id: crypto.randomUUID(), label: 'Condition', targetStepId: step.id }])}>+ Add Path</button>
-               </div>
-               {step.branches?.map((branch, bIdx) => (
-                 <div key={branch.id} style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
-                    <input value={branch.label} onInput={(e: any) => {
-                      const nb = [...step.branches!];
-                      nb[bIdx].label = e.target.value;
-                      updateBranches(step.id, nb);
-                    }} style={{ flex: 1, fontSize: '11px' }} />
-                    <select value={branch.targetStepId} onInput={(e: any) => {
-                      const nb = [...step.branches!];
-                      nb[bIdx].targetStepId = e.target.value;
-                      updateBranches(step.id, nb);
-                    }} style={{ fontSize: '11px' }}>
-                      {workflow.steps.map(s => <option key={s.id} value={s.id}>Step {s.order}</option>)}
-                    </select>
-                    <button onClick={() => updateBranches(step.id, step.branches!.filter((_, i) => i !== bIdx))} style={{ color: 'red' }}>×</button>
-                 </div>
-               ))}
-            </div>
-
-            {/* Screenshot Editor Integration */}
             {editingScreenshotId === step.id && (
-              <ScreenshotEditor 
-                initialDataUrl={step.screenshotDataUrl} 
+              <ScreenshotEditor
+                initialDataUrl={step.screenshotDataUrl}
                 onSave={(data) => saveScreenshot(step.id, data)}
                 onCancel={() => setEditingScreenshotId(null)}
               />
@@ -516,8 +479,13 @@ export function WorkflowEditor({ workflowId, onBack }: EditorProps) {
         ))}
       </div>
 
-      <div style={{ marginTop: '20px', textAlign: 'center' }}>
-        <button onClick={addStep} style={{ width: '100%', padding: '12px', border: '2px dashed #ccc', background: 'none', cursor: 'pointer' }}>➕ Add Manual Instruction Step</button>
+      <div style={{ marginTop: '24px' }}>
+        <button
+          onClick={addStep}
+          style={{ width: '100%', padding: '16px', border: '2px dashed var(--surface-border)', background: 'rgba(255,255,255,0.01)', cursor: 'pointer', borderRadius: 'var(--radius-sm)', color: 'var(--text-muted)', fontSize: '12px', fontWeight: '700' }}
+        >
+          APPEND MANUAL STEP
+        </button>
       </div>
     </div>
   );

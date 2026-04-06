@@ -4,11 +4,11 @@ import { BrandConfig } from '../../types/workflow';
 export function BrandEditor({ onBack }: { onBack: () => void }) {
   const [brand, setBrand] = useState<BrandConfig>({
     workspaceName: 'My Corporate Workspace',
-    primaryColor: '#0066A7',
-    accentColor: '#F05A28',
-    secondaryColor: '#666666',
-    headingColor: '#0066A7',
-    fontFamily: 'Inter',
+    primaryColor: '#8b5cf6',
+    accentColor: '#a855f7',
+    secondaryColor: '#94a3b8',
+    headingColor: '#f8fafc',
+    fontFamily: 'Outfit',
     footerText: 'Internal Training Use Only',
     logoDataUrl: '',
     backgroundColor: '#ffffff',
@@ -102,12 +102,12 @@ export function BrandEditor({ onBack }: { onBack: () => void }) {
             </div>
             <div>
               <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', fontSize: '13px' }}>Typography</label>
-              <select value={brand.fontFamily} onChange={(e: any) => updateBrand('fontFamily', e.target.value)} style={{ width: '100%', padding: '6px' }}>
-                <option value="Inter">Inter (Sans-Serif)</option>
-                <option value="Roboto">Roboto (Clean)</option>
-                <option value="Georgia">Georgia (Classic Serif)</option>
-                <option value="Courier New">Courier (Technical)</option>
-              </select>
+                <select value={brand.fontFamily} onChange={(e: any) => updateBrand('fontFamily', e.target.value as BrandConfig['fontFamily'])} style={{ width: '100%', padding: '6px' }}>
+                  <option value="Outfit">Outfit (Geometric)</option>
+                  <option value="Roboto">Roboto (Clean)</option>
+                  <option value="Georgia">Georgia (Classic Serif)</option>
+                  <option value="Courier New">Courier New (Technical)</option>
+                </select>
             </div>
           </div>
         </section>

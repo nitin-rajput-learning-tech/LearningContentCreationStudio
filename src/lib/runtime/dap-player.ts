@@ -22,8 +22,20 @@ export const DapPlayer = {
 
   /**
    * Start a guided tour of a workflow.
+   * Smart detection: Sends message if in Sidepanel, projects DOM if in Content Script.
    */
   start(workflow: Workflow) {
+    if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
+      // Sidepanel Context: Dispatch to active tab
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs[0]?.id) {
+          chrome.tabs.sendMessage(tabs[0].id, { type: 'START_TUTORIAL', workflow });
+        }
+      });
+      return;
+    }
+
+    // Content Script Context: Direct Render
     this.state.workflow = workflow;
     this.state.isPlaying = true;
     this.state.currentStepIndex = 0;

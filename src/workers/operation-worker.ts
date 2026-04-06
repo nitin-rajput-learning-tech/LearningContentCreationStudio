@@ -3,19 +3,19 @@ import { generatePdfExport } from '../lib/enterprise-pdf-hub';
 import { OfficeExporter } from '../lib/office-exporter';
 
 /**
- * Operation Worker (Phase 21 - Hacker Performance)
- * 
- * Offloads all CPU-heavy tasks:
+ * Operation Worker
+ *
+ * Offloads CPU-heavy tasks:
  * 1. PDF Generation
  * 2. Word (.docx) Generation
  * 3. PowerPoint (.pptx) Generation
- * 
- * Note: Since this is a Vite-built ESM worker, we can import 
- * our existing enterprise logic directly.
+ *
+ * Each message must include a correlationId that is echoed back
+ * so WorkerController can route the response to the correct caller.
  */
 
 self.onmessage = async (e: MessageEvent) => {
-  const { type, workflow, brand, options } = e.data;
+  const { type, correlationId, workflow, brand, options } = e.data;
 
   try {
     let result: Blob | null = null;
@@ -35,10 +35,9 @@ self.onmessage = async (e: MessageEvent) => {
     }
 
     if (result) {
-      // Transfer the result back to the main thread
-      self.postMessage({ result });
+      self.postMessage({ correlationId, result });
     }
   } catch (err: any) {
-    self.postMessage({ error: err.message });
+    self.postMessage({ correlationId, error: err.message });
   }
 };

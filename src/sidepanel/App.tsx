@@ -51,11 +51,11 @@ export function App() {
     <div className={`container studio-theme-${theme}`}>
       <header>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <img src="/public/icon.png" alt="logo" style={{ width: '32px', height: '32px' }} />
+          <img src="/icon.png" alt="logo" style={{ width: '32px', height: '32px' }} />
           <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '700', letterSpacing: '-0.5px' }}>Learning Content Creation Studio</h2>
         </div>
         <div className="nav-links">
-          <button onClick={() => chrome.tabs.create({ url: 'src/dashboard/index.html' })}>Dashboard</button>
+          <button onClick={() => chrome.tabs.create({ url: chrome.runtime.getURL('src/dashboard/index.html') })}>Dashboard</button>
           <button onClick={() => setCurrentPage('home')}>Home</button>
           <button onClick={() => setCurrentPage('brand')}>Brand</button>
           <button onClick={() => setCurrentPage('settings')}>Settings</button>

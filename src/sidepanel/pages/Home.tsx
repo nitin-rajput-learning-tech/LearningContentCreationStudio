@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'preact/hooks';
-import { WorkflowStorage } from '../../lib/storage-provider';
+import { WorkflowStorage, StorageProvider } from '../../lib/storage-provider';
 import { ExportPanel } from './ExportPanel';
 import { Workflow } from '../../types/workflow';
 
@@ -20,10 +20,23 @@ export function Home({ onOpenWorkflow }: HomeProps) {
 
   useEffect(() => {
     loadWorkflows();
-    
-    // Poll for changes when home is active or listen to storage events
-    const interval = setInterval(loadWorkflows, 2000);
-    return () => clearInterval(interval);
+
+    // Listen for storage changes instead of polling every 2s
+    const handleChange = (changes: any) => {
+      if ('isRecording' in changes || Object.keys(changes).some(k => k.startsWith('wf_'))) {
+        loadWorkflows();
+      } else {
+        // Always reload on any storage change (workflow saves use the IDB adapter
+        // so changes come through via the pcs_storage_changed event)
+        loadWorkflows();
+      }
+    };
+    StorageProvider.onChanged(handleChange);
+
+    // Also poll once on focus in case the extension popup changed state
+    const onFocus = () => loadWorkflows();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
   const deleteWorkflow = async (id: string, e: Event) => {
@@ -63,46 +76,46 @@ export function Home({ onOpenWorkflow }: HomeProps) {
         <span>Your Workflows</span>
       </h3>
       {workflows.length === 0 ? (
-        <p>No workflows found. Start recording from the extension popup!</p>
+        <p className="cascade-item stagger-1" style={{ color: 'var(--text-muted)' }}>No workflows found. Start recording from the extension popup!</p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {workflows.map(wf => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {workflows.map((wf, idx) => (
             <div 
               key={wf.id} 
-              className="card" 
-              style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              className={`card cascade-item stagger-${Math.min(idx + 1, 5)}`} 
+              style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px' }}
               onClick={() => onOpenWorkflow(wf.id)}
             >
-              <div>
-                <h4 style={{ margin: '0 0 4px 0' }}>{wf.title || 'Untitled Workflow'}</h4>
-                <div style={{ fontSize: '12px', color: '#666' }}>
-                  {wf.steps.length} steps • {new Date(wf.createdAt).toLocaleDateString()}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h4 style={{ margin: '0 0 4px 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{wf.title || 'Untitled Workflow'}</h4>
+                <div className="mono" style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                  {wf.steps.length} STEPS • {new Date(wf.updatedAt).toLocaleDateString()}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', marginLeft: '16px' }}>
                 <button 
                   className="btn btn-secondary" 
-                  style={{ padding: '4px 8px' }}
+                  style={{ padding: '6px 10px', fontSize: '12px' }}
                   onClick={(e) => duplicateWorkflow(wf.id, e)}
-                  title="Duplicate"
+                  title="Duplicate Workflow"
                 >
-                  📋
+                  CLONE
                 </button>
                 <button 
-                  className="btn btn-primary" 
-                  style={{ padding: '4px 8px' }}
+                  className="btn" 
+                  style={{ padding: '6px 12px', fontSize: '12px' }}
                   onClick={(e) => openExport(wf.id, e)}
-                  title="Export"
+                  title="Export Assets"
                 >
-                  🚀
+                  EXPORT
                 </button>
                 <button 
                   className="btn btn-secondary" 
-                  style={{ padding: '4px 8px', color: 'red' }}
+                  style={{ padding: '6px 10px', fontSize: '12px', color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.2)' }}
                   onClick={(e) => deleteWorkflow(wf.id, e)}
-                  title="Delete"
+                  title="Delete Forever"
                 >
-                  🗑
+                  DELETE
                 </button>
               </div>
             </div>
